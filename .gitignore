@@ -6,3 +6,5 @@ __pycache__/
 /tmp/
 *.log
 ~$*
+data/developer_keys.json
+data/audit.jsonl

@@ -30,13 +30,18 @@ try:                                  # auto-load a .env if present (best-effort
 except Exception:
     pass
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from typing import Optional
 
 from .config import MODELS
 from .gateway import Gateway
 from .models import CompletionRequest
+from .claude_code import MessagesRequest, handle_messages
+from .developer_keys import DeveloperKeyStore
+from .audit import AuditLog
 
 
 async def _autodemo():
@@ -72,6 +77,8 @@ async def lifespan(app: "FastAPI"):
 
 app = FastAPI(title="Intelligent LLM Gateway", version="1.0.0", lifespan=lifespan)
 gw = Gateway()
+key_store = DeveloperKeyStore()
+audit_log = AuditLog()
 
 _FRONTEND = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend")
 
@@ -83,6 +90,96 @@ async def complete(req: CompletionRequest):
         optimize=req.optimize, use_cache=req.use_cache,
     )
 
+
+# --------------------------------------------------------------------------- #
+#  Claude Code Messages API (Anthropic-compatible pass-through)
+# --------------------------------------------------------------------------- #
+
+@app.post("/v1/messages")
+async def messages(request: Request, body: MessagesRequest, x_api_key: str = Header(None)):
+    return await handle_messages(request, body, key_store, audit_log, x_api_key)
+
+
+# --------------------------------------------------------------------------- #
+#  Developer key management
+# --------------------------------------------------------------------------- #
+
+class CreateKeyRequest(BaseModel):
+    developer: str
+    email: str
+    budget_usd: float = Field(50.0, ge=0)
+    rpm_limit: int = Field(30, ge=1)
+
+
+@app.post("/api/developers/keys")
+async def create_developer_key(req: CreateKeyRequest):
+    raw_key = key_store.create_key(req.developer, req.email, req.budget_usd, req.rpm_limit)
+    return {"key": raw_key, "developer": req.developer, "message": "Store this key securely — it cannot be retrieved again."}
+
+
+@app.get("/api/developers")
+async def list_developers():
+    return {"developers": key_store.list_developers()}
+
+
+@app.get("/api/developers/{developer}")
+async def get_developer(developer: str):
+    info = key_store.get_developer(developer)
+    if info is None:
+        raise HTTPException(status_code=404, detail="developer not found")
+    return info
+
+
+class UpdateBudgetRequest(BaseModel):
+    budget_usd: float = Field(..., ge=0)
+
+
+@app.put("/api/developers/{developer}/budget")
+async def update_developer_budget(developer: str, req: UpdateBudgetRequest):
+    if not key_store.update_budget(developer, req.budget_usd):
+        raise HTTPException(status_code=404, detail="developer not found")
+    return {"developer": developer, "budget_usd": req.budget_usd}
+
+
+@app.delete("/api/developers/{developer}")
+async def revoke_developer(developer: str):
+    if not key_store.revoke(developer):
+        raise HTTPException(status_code=404, detail="developer not found")
+    return {"developer": developer, "revoked": True}
+
+
+# --------------------------------------------------------------------------- #
+#  Audit log API
+# --------------------------------------------------------------------------- #
+
+@app.get("/api/audit")
+async def audit_summary():
+    return audit_log.summary()
+
+
+@app.get("/api/audit/recent")
+async def audit_recent(n: int = 50):
+    return audit_log.recent(n)
+
+
+@app.get("/api/audit/by-developer")
+async def audit_by_developer():
+    return audit_log.by_developer()
+
+
+@app.get("/api/audit/by-model")
+async def audit_by_model():
+    return audit_log.by_model()
+
+
+@app.get("/api/audit/by-day")
+async def audit_by_day():
+    return audit_log.by_day()
+
+
+# --------------------------------------------------------------------------- #
+#  Existing gateway APIs
+# --------------------------------------------------------------------------- #
 
 @app.get("/api/summary")
 async def summary():

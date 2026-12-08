@@ -121,6 +121,40 @@
       <div class="card"><div class="hd"><h3>Savings by team</h3><span class="tag">showback</span></div><div class="bd"><div class="bars" id="by-team"></div></div></div>
     </div>
 
+    <h2 class="c-section">Claude Code — developer spend <span class="c-section-sub">— per-developer keys, budgets and usage</span></h2>
+    <div class="grid-2">
+      <div class="card">
+        <div class="hd"><h3>Developer usage</h3><span class="tag">GET /api/audit/by-developer</span></div>
+        <div class="bd">
+          <table class="cat" id="dev-table">
+            <thead><tr><th>Developer</th><th>Requests</th><th>Tokens in</th><th>Tokens out</th><th>Cost</th><th>Errors</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="muted" id="dev-empty" style="text-align:center;padding:1.5rem">No Claude Code traffic yet. Set <code>ANTHROPIC_BASE_URL</code> to point here.</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="hd"><h3>Developer budgets</h3><span class="tag">GET /api/developers</span></div>
+        <div class="bd">
+          <table class="cat" id="budget-table">
+            <thead><tr><th>Developer</th><th>Email</th><th>Budget</th><th>Spent</th><th>Remaining</th><th>Requests</th><th>Status</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <div class="muted" id="budget-empty" style="text-align:center;padding:1.5rem">No developer keys yet. Create one via <code>POST /api/developers/keys</code>.</div>
+        </div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="hd"><h3>Claude Code spend by model</h3><span class="tag">GET /api/audit/by-model</span></div>
+        <div class="bd"><div class="bars" id="cc-by-model"></div></div>
+      </div>
+      <div class="card">
+        <div class="hd"><h3>Daily Claude Code spend</h3><span class="tag">GET /api/audit/by-day</span></div>
+        <div class="bd"><div class="bars" id="cc-by-day"></div></div>
+      </div>
+    </div>
+
     <h2 class="c-section">Model catalog &amp; pricing</h2>
     <div class="card">
       <div class="bd nopad">

@@ -408,6 +408,67 @@ async function refreshBreakdowns() {
   } catch {}
 }
 
+// ── Claude Code developer panels ────────────────────────────────────────────
+async function refreshDevUsage() {
+  try {
+    const devs = await fetch("/api/audit/by-developer").then((r) => r.json());
+    const rows = Object.entries(devs).sort((a, b) => b[1].cost_usd - a[1].cost_usd);
+    if (rows.length === 0) {
+      if ($("#dev-empty")) $("#dev-empty").style.display = "";
+      return;
+    }
+    if ($("#dev-empty")) $("#dev-empty").style.display = "none";
+    $("#dev-table tbody").innerHTML = rows.map(([dev, d]) => `
+      <tr><td class="m">${escapeHtml(dev)}</td><td>${fmtInt(d.requests)}</td>
+      <td>${fmtInt(d.tokens_in)}</td><td>${fmtInt(d.tokens_out)}</td>
+      <td>${fmtUSD4(d.cost_usd)}</td><td>${d.errors}</td></tr>`).join("");
+  } catch {}
+}
+
+async function refreshDevBudgets() {
+  try {
+    const data = await fetch("/api/developers").then((r) => r.json());
+    const devs = data.developers || [];
+    if (devs.length === 0) {
+      if ($("#budget-empty")) $("#budget-empty").style.display = "";
+      return;
+    }
+    if ($("#budget-empty")) $("#budget-empty").style.display = "none";
+    $("#budget-table tbody").innerHTML = devs.map((d) => {
+      const remaining = Math.max(0, d.budget_usd - d.spend_usd);
+      const pct = d.budget_usd > 0 ? (d.spend_usd / d.budget_usd * 100) : 0;
+      const status = !d.enabled ? "disabled" : pct >= 100 ? "exhausted" : pct >= 80 ? "warning" : "ok";
+      const cls = { ok: "tag-ok", warning: "tag-miss", exhausted: "tag-blocked", disabled: "tag-skip" };
+      return `<tr><td class="m">${escapeHtml(d.developer)}</td><td>${escapeHtml(d.email)}</td>
+        <td>${fmtUSD(d.budget_usd)}</td><td>${fmtUSD4(d.spend_usd)}</td>
+        <td>${fmtUSD4(remaining)}</td><td>${fmtInt(d.request_count)}</td>
+        <td><span class="tag ${cls[status] || ""}">${status}</span></td></tr>`;
+    }).join("");
+  } catch {}
+}
+
+async function refreshCCByModel() {
+  try {
+    const models = await fetch("/api/audit/by-model").then((r) => r.json());
+    const rows = Object.entries(models).sort((a, b) => b[1].cost_usd - a[1].cost_usd)
+      .map(([k, v]) => ({ name: k, value: v.cost_usd, label: fmtUSD4(v.cost_usd) + " (" + fmtInt(v.requests) + ")" }));
+    renderBars("#cc-by-model", rows, { color: "" });
+  } catch {}
+}
+
+async function refreshCCByDay() {
+  try {
+    const days = await fetch("/api/audit/by-day").then((r) => r.json());
+    const rows = Object.entries(days).slice(-14)
+      .map(([k, v]) => ({ name: k, value: v.cost_usd, label: fmtUSD4(v.cost_usd) }));
+    renderBars("#cc-by-day", rows, { color: "sky" });
+  } catch {}
+}
+
+async function refreshAllCC() {
+  await Promise.all([refreshDevUsage(), refreshDevBudgets(), refreshCCByModel(), refreshCCByDay()]);
+}
+
 async function init() {
   renderPipelineSkeleton();
   renderChips();
@@ -421,7 +482,7 @@ async function init() {
       Object.keys(models).map((m) => `<option value="${m}">${m}</option>`).join("");
   } catch {}
 
-  const all = () => Promise.all([refreshSummary(), refreshSeries(), refreshPolicy(), refreshProviders(), refreshBreakdowns()]);
+  const all = () => Promise.all([refreshSummary(), refreshSeries(), refreshPolicy(), refreshProviders(), refreshBreakdowns(), refreshAllCC()]);
 
   await seedFeed();
 
@@ -441,7 +502,7 @@ async function init() {
   await all();
   setInterval(refreshSummary, 1500);
   setInterval(refreshSeries, 1500);
-  setInterval(() => { refreshPolicy(); refreshProviders(); refreshBreakdowns(); }, 2500);
+  setInterval(() => { refreshPolicy(); refreshProviders(); refreshBreakdowns(); refreshAllCC(); }, 2500);
   window.addEventListener("resize", () => { refreshSummary(); refreshSeries(); });
 }
 
